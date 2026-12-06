@@ -1,0 +1,675 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Arena — 4 Players</title>
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: #080c16;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+#background {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+}
+
+header {
+    text-align: center;
+    padding: 25px;
+}
+
+h1 {
+    letter-spacing: 6px;
+    margin-bottom: 8px;
+}
+
+.subtitle { color: #8995ad; }
+
+.layout {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 25px;
+    padding: 15px;
+}
+
+#board {
+    display: grid;
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+    grid-template-rows: repeat(14, minmax(0, 1fr));
+    grid-auto-flow: row;
+    width: min(94vw, 700px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
+    gap: 0;
+    user-select: none;
+}
+
+.cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+    cursor: pointer;
+    font-size: clamp(12px, 4vw, 43px);
+    font-family: "Segoe UI Symbol", serif;
+    border: 1px solid #2224;
+}
+.light { background: #dedfe3; }
+.dark { background: #9298a3; }
+.empty {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.cell:hover { filter: brightness(1.15); }
+
+.selected {
+    box-shadow: inset 0 0 0 4px #facc15;
+}
+
+.possible::after {
+    content: "";
+    position: absolute;
+    width: 25%;
+    height: 25%;
+    border-radius: 50%;
+    background: #16a34a99;
+}
+
+.white {
+    color: #ffffff;
+    -webkit-text-stroke: 1px #222;
+}
+
+.black {
+    color: #171717;
+    -webkit-text-stroke: 0.5px #fff;
+}
+
+.orange {
+    color: #ff922b;
+    -webkit-text-stroke: 1px #743500;
+}
+
+.blue {
+    color: #339af0;
+    -webkit-text-stroke: 1px #123e70;
+}
+
+.panel {
+    width: 270px;
+    padding: 20px;
+    background: #111827dd;
+    border: 1px solid #ffffff20;
+    border-radius: 18px;
+    backdrop-filter: blur(15px);
+}
+
+.player {
+    padding: 13px;
+    margin: 8px 0;
+    border-radius: 8px;
+    background: #ffffff08;
+    border: 2px solid transparent;
+}
+
+.active {
+    border-color: #60a5fa;
+    background: #60a5fa20;
+}
+
+.eliminated { opacity: 0.3; }
+
+button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 9px;
+    background: #25334b;
+    color: white;
+    border: 1px solid #ffffff20;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:hover { background: #3b5275; }
+
+#history {
+    max-height: 180px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.8;
+    color: #b7c5dc;
+}
+
+#status {
+    text-align: center;
+    font-size: 18px;
+    min-height: 25px;
+}
+
+body { isolation:isolate; }
+#background {pointer-events:none;}
+#board {width:min(94vw,700px);height:auto;}
+.cell {font-size:clamp(12px,3.8vw,40px);overflow:hidden;}
+.cell small {position:absolute;bottom:1px;left:2px;font:8px Arial;color:#283344;opacity:.7;-webkit-text-stroke:0;pointer-events:none;}
+.last {box-shadow:inset 0 0 0 3px #eab30899;}
+.check.selected {outline:3px solid #facc15;outline-offset:-4px;}
+.check {background:#e56a70!important;box-shadow:inset 0 0 0 3px #b91c1c;}
+.selected {outline:3px solid #facc15;outline-offset:-3px;}
+.panel {box-shadow:0 12px 40px #0006;}
+#status {padding:10px;font-weight:bold;}
+dialog {color:#fff;background:#111827;border:1px solid #475569;border-radius:18px;padding:24px;max-width:90vw;}
+dialog::backdrop {background:#0009;backdrop-filter:blur(4px);}
+.choices {display:flex;gap:8px;}.choices button {font-size:30px;min-width:50px;}
+</style>
+</head>
+<body>
+
+<canvas id="background"></canvas>
+
+<header>
+    <h1>CHESS ARENA</h1>
+    <div class="subtitle">Шахматы на четверых · 2.0</div>
+</header>
+
+<div id="status"></div>
+
+<div class="layout">
+    <div id="board"></div>
+
+    <div class="panel">
+        <h3>Игроки</h3>
+        <div id="players"></div>
+
+        <button onclick="restart()">Новая партия</button>
+        <button onclick="undo()">Отменить ход</button>
+        <button id="soundButton" onclick="toggleSound()">
+            🔊 Звук включён
+        </button>
+               <h3>История ходов</h3>
+        <div id="history"></div>
+    </div>
+</div>
+
+<dialog id="promotion"><h2>Превращение пешки</h2><div class="choices"><button onclick="choosePromotion('Q')" title="Ферзь">♛</button><button onclick="choosePromotion('R')" title="Ладья">♜</button><button onclick="choosePromotion('B')" title="Слон">♝</button><button onclick="choosePromotion('N')" title="Конь">♞</button></div><button onclick="pending=null;this.closest('dialog').close()">Отмена</button></dialog>
+<dialog id="winner"><h2>🏆 Победитель</h2><p id="winnerText"></p><button onclick="this.closest('dialog').close()">Закрыть</button><button onclick="this.closest('dialog').close();restart()">Новая партия</button></dialog>
+<script>
+document.getElementById('promotion').addEventListener('cancel',()=>{pending=null;});
+const SIZE = 14;
+
+const colors = [
+    "white", "orange", "black", "blue"
+];
+
+const names = {
+    white: "Белые",
+    orange: "Оранжевые",
+    black: "Чёрные",
+    blue: "Синие"
+};
+
+const symbols = {
+    K: "♚",
+    Q: "♛",
+    R: "♜",
+    B: "♝",
+    N: "♞",
+    P: "♟︎"
+};
+
+const directions = {
+    white: [-1, 0],
+    black: [1, 0],
+    orange: [0, 1],
+    blue: [0, -1]
+};
+
+let board, turn, selected, targets;
+let eliminated, history, snapshots;
+let finished = false;
+let soundEnabled = true;
+let audio;
+let last = [], pending = null, outcomes = {};
+
+function inside(r, c) {
+    return r >= 0 && r < 14 &&
+           c >= 0 && c < 14 &&
+           !((r < 3 || r > 10) &&
+             (c < 3 || c > 10));
+}
+
+function place(r, c, type, color) {
+    board[r][c] = {type, color, moved:false};
+}
+
+function restart() {
+    board = Array.from(
+        {length: SIZE},
+        () => Array(SIZE).fill(null)
+    );
+
+    last = []; pending = null; outcomes = {};
+    turn = 0;
+    selected = null;
+    targets = [];
+    eliminated = [];
+    history = [];
+    snapshots = [];
+    finished = false;
+
+    const normal = ["R","N","B","Q","K","B","N","R"];
+    const reverse = ["R","N","B","K","Q","B","N","R"];
+
+    for (let i = 0; i < 8; i++) {
+        place(13, i+3, normal[i], "white");
+        place(12, i+3, "P", "white");
+
+        place(0, i+3, reverse[i], "black");
+        place(1, i+3, "P", "black");
+
+        place(i+3, 0, reverse[i], "orange");
+        place(i+3, 1, "P", "orange");
+
+        place(i+3, 13, normal[i], "blue");
+        place(i+3, 12, "P", "blue");
+    }
+
+    render();
+}
+
+function pseudo(r, c, attack = false) {
+    const p = board[r][c];
+    if (!p) return [];
+
+    const result = [];
+
+    function add(a, b) {
+        if (!inside(a,b)) return false;
+
+        const other = board[a][b];
+
+        if (other?.color === p.color) return false;
+        if (!attack && other?.type === "K") return false;
+
+        result.push([a,b]);
+        return !other;
+    }
+
+    const straight = [
+        [1,0],[-1,0],[0,1],[0,-1]
+    ];
+
+    const diagonal = [
+        [1,1],[1,-1],[-1,1],[-1,-1]
+    ];
+
+    if (p.type === "P") {
+        const [dr,dc] = directions[p.color];
+        const a = r+dr, b = c+dc;
+
+        if (!attack && inside(a,b) && !board[a][b]) {
+            result.push([a,b]);
+
+            const start =
+                (p.color === "white" && r === 12) ||
+                (p.color === "black" && r === 1) ||
+                (p.color === "orange" && c === 1) ||
+                (p.color === "blue" && c === 12);
+
+            if (start &&
+                inside(r+2*dr,c+2*dc) &&
+                !board[r+2*dr][c+2*dc]) {
+                result.push([r+2*dr,c+2*dc]);
+            }
+        }
+
+        for (const sign of [-1,1]) {
+            const x = r+dr+sign*dc;
+            const y = c+dc+sign*dr;
+
+            if (inside(x,y) && (attack || (board[x][y] &&
+                board[x][y].color !== p.color && board[x][y].type !== "K"))) {
+                result.push([x,y]);
+            }
+        }
+    }
+
+    if (p.type === "N") {
+        for (const [a,b] of [
+            [2,1],[2,-1],[-2,1],[-2,-1],
+            [1,2],[1,-2],[-1,2],[-1,-2]
+        ]) add(r+a,c+b);
+    }
+
+    if (p.type === "K") {
+        for (const [a,b] of [...straight,...diagonal])
+            add(r+a,c+b);
+    }
+
+    if (["R","B","Q"].includes(p.type)) {
+        const dirs = p.type === "R" ? straight :
+                     p.type === "B" ? diagonal :
+                     [...straight,...diagonal];
+
+        for (const [a,b] of dirs) {
+            for (let i = 1; i < 14; i++) {
+                if (!add(r+a*i,c+b*i)) break;
+            }
+        }
+    }
+
+    return result;
+}
+
+function attacked(r,c,color) {
+    for(let x=0;x<14;x++) for(let y=0;y<14;y++) {
+        const p=board[x][y];
+        if(p && p.color!==color && pseudo(x,y,true).some(([a,b])=>a===r&&b===c)) return true;
+    }
+    return false;
+}
+function checked(color) {
+    for(let r=0;r<14;r++) for(let c=0;c<14;c++)
+        if(board[r][c]?.type==='K' && board[r][c].color===color) return attacked(r,c,color);
+    return false;
+}
+function safe(r,c,a,b,rook=null) {
+    const old=board[a][b], p=board[r][c];
+    board[a][b]=p; board[r][c]=null;
+    if(rook){const [x,y,u,v]=rook; board[u][v]=board[x][y];board[x][y]=null;}
+    const ok=!checked(p.color);
+    if(rook){const [x,y,u,v]=rook;board[x][y]=board[u][v];board[u][v]=null;}
+    board[r][c]=p;board[a][b]=old;return ok;
+}
+function castles(r,c) {
+    const p=board[r][c]; if(p.type!=='K'||p.moved||checked(p.color))return [];
+    const horizontal=p.color==='white'||p.color==='black';
+    const out=[];
+    for(const edge of [3,10]){
+        const x=horizontal?r:edge,y=horizontal?edge:c;
+        const rook=board[x][y]; if(!rook||rook.type!=='R'||rook.color!==p.color||rook.moved)continue;
+        const dr=Math.sign(x-r),dc=Math.sign(y-c),dist=Math.max(Math.abs(x-r),Math.abs(y-c));
+        if(dist<3)continue;
+        let clear=true;for(let i=1;i<dist;i++)if(board[r+i*dr][c+i*dc])clear=false;
+        if(!clear||!safe(r,c,r+dr,c+dc))continue;
+        const info=[x,y,r+dr,c+dc];
+        if(safe(r,c,r+2*dr,c+2*dc,info))out.push([r+2*dr,c+2*dc,info,dist===3?'O-O':'O-O-O']);
+    }return out;
+}
+function moves(r,c){const p=board[r][c];if(!p)return [];return [...pseudo(r,c).filter(([a,b])=>safe(r,c,a,b)),...(p.type==='K'?castles(r,c):[])];}
+function hasMoves(color){for(let r=0;r<14;r++)for(let c=0;c<14;c++)if(board[r][c]?.color===color&&moves(r,c).length)return true;return false;}
+function promotion(p,r,c){return p.type==='P'&&((p.color==='white'&&r===0)||(p.color==='black'&&r===13)||(p.color==='orange'&&c===13)||(p.color==='blue'&&c===0));}
+function clickCell(r,c){
+    if(finished||pending)return;
+    const p=board[r][c];
+    if(p?.color===colors[turn]){selected=[r,c];targets=moves(r,c);playSound('select');render();return;}
+    const m=targets.find(([a,b])=>a===r&&b===c);if(!selected||!m)return;
+    if(promotion(board[selected[0]][selected[1]],r,c)){
+        pending=m; const d=document.getElementById('promotion');d.showModal();return;
+    }commit(m);
+}
+function choosePromotion(type){if(!pending)return;const m=pending;pending=null;document.getElementById('promotion').close();commit(m,type);}
+function commit(m,promo){
+    const [r,c,rook,notation]=m,[a,b]=selected,p=board[a][b],captured=board[r][c];
+    snapshots.push(JSON.stringify({board,turn,eliminated,history,finished,last,outcomes}));
+    const original=p.type;board[a][b]=null;board[r][c]=p;p.moved=true;if(promo)p.type=promo;
+    if(rook){const [x,y,u,v]=rook;board[u][v]=board[x][y];board[x][y]=null;board[u][v].moved=true;}
+    last=[[a,b],[r,c]];selected=null;targets=[];
+    const checks=colors.filter(k=>k!==p.color&&!eliminated.includes(k)&&checked(k));
+    history.push(names[p.color]+': '+(notation||symbols[original]+' '+coordinate(a,b)+(captured?' × ':' → ')+coordinate(r,c)+(promo?'='+symbols[promo]:''))+(checks.length?' + '+checks.map(k=>names[k]).join(', '):''));
+    let sound=checks.length?'check':rook?'castle':captured?'capture':'move';
+    while(eliminated.length<3){
+        do{turn=(turn+1)%4;}while(eliminated.includes(colors[turn]));
+        const color=colors[turn];if(hasMoves(color)){
+            if(checked(color)){
+                for(let x=0;x<14;x++)for(let y=0;y<14;y++){
+                    if(board[x][y]?.color===color&&board[x][y].type==='K'){
+                        const escapes=moves(x,y);
+                        if(escapes.length){selected=[x,y];targets=escapes;}
+                    }
+                }
+            }
+            break;
+        }
+        const mate=checked(color);outcomes[color]=mate?'Мат':'Пат';history.push((mate?'# Мат: ':'Пат: ')+names[color]);eliminated.push(color);
+        for(let x=0;x<14;x++)for(let y=0;y<14;y++)if(board[x][y]?.color===color)board[x][y]=null;
+        sound=mate?'mate':'stalemate';
+    }
+    if(eliminated.length===3){finished=true;turn=colors.findIndex(k=>!eliminated.includes(k));sound='win';}
+    playSound(sound);render();if(finished)document.getElementById('winner').showModal();
+}
+
+function coordinate(r,c) {
+    return "abcdefghijklmn"[c] + (14-r);
+}
+
+function undo() {
+    if (!snapshots.length || pending) return;
+
+    const old = JSON.parse(snapshots.pop());
+
+    board = old.board;
+    turn = old.turn;
+    eliminated = old.eliminated;
+    history = old.history;
+    finished = old.finished;
+    last=old.last; outcomes=old.outcomes;
+
+    selected = null;
+    targets = [];
+
+    render();
+}
+
+function render() {
+    const element = document.getElementById("board");
+    element.innerHTML = "";
+    const checks=colors.filter(k=>!eliminated.includes(k)&&checked(k));
+
+    for (let r=0; r<14; r++) {
+        for (let c=0; c<14; c++) {
+            const cell = document.createElement("div");
+cell.style.gridRow = r + 1;
+cell.style.gridColumn = c + 1;
+
+
+            cell.className = "cell " +
+                ((r+c)%2 ? "dark" : "light");
+
+            if (!inside(r,c)) {
+                cell.classList.add("empty");
+            } else {
+                const p = board[r][c];
+
+                if (p) {
+                    cell.textContent = symbols[p.type];
+                    cell.classList.add(p.color);
+                }
+
+                if (selected &&
+                    selected[0]===r && selected[1]===c)
+                    cell.classList.add("selected");
+
+                if (targets.some(
+                    ([a,b]) => a===r && b===c))
+                    cell.classList.add("possible");
+
+                if(last.some(([a,b])=>a===r&&b===c))cell.classList.add('last');
+                if(p?.type==='K'&&checks.includes(p.color))cell.classList.add('check');
+                cell.onclick = () => clickCell(r,c);
+            }
+
+            element.appendChild(cell);
+        }
+    }
+
+    document.getElementById("status").textContent =
+        finished
+        ? "🏆 Победитель: " + names[colors[turn]]
+        : "Сейчас ходят: " + names[colors[turn]] + (checks.includes(colors[turn])?" · ШАХ — выберите безопасный ход":"");
+    document.getElementById("winnerText").textContent=names[colors[turn]];
+
+    document.getElementById("players").innerHTML =
+        colors.map((color,i) => `
+            <div class="player
+                ${i===turn ? "active" : ""}
+                ${eliminated.includes(color)
+                    ? "eliminated" : ""}">
+                <span class="${color}">♚</span>
+                ${names[color]}
+                ${eliminated.includes(color)
+                    ? " — "+outcomes[color] : checks.includes(color)?" — ШАХ":""}
+            </div>
+        `).join("");
+
+    const log = document.getElementById("history");
+    log.innerHTML = history.map(
+        (h,i) => `${i+1}. ${h}`
+    ).join("<br>");
+
+    log.scrollTop = log.scrollHeight;
+}
+
+// Звуковые эффекты
+
+function toggleSound() {
+    soundEnabled = !soundEnabled;
+
+    document.getElementById("soundButton").textContent =
+        soundEnabled
+        ? "🔊 Звук включён"
+        : "🔇 Звук выключен";
+}
+
+function playSound(type) {
+    if (!soundEnabled) return;
+
+    try {
+        audio ||= new (
+            window.AudioContext ||
+            window.webkitAudioContext
+        )();
+
+        audio.resume();
+
+        const frequencies = {
+            select: [650],
+            move: [440,580],
+            capture: [180,100],
+            win: [440,550,660,880], check:[780,440], mate:[330,220,110], stalemate:[330,330], castle:[440,660,550]
+        };
+
+        frequencies[type].forEach((freq,i) => {
+            const osc = audio.createOscillator();
+            const gain = audio.createGain();
+            const time = audio.currentTime+i*0.09;
+
+            osc.type = "sine";
+            osc.frequency.value = freq;
+
+            gain.gain.setValueAtTime(0.08,time);
+            gain.gain.exponentialRampToValueAtTime(
+                0.001,time+0.15
+            );
+
+            osc.connect(gain);
+            gain.connect(audio.destination);
+
+            osc.start(time);
+            osc.stop(time+0.16);
+        });
+    } catch (e) {}
+}
+
+// Живой фон
+
+const canvas = document.getElementById("background");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+window.addEventListener("resize",resize);
+resize();
+
+const particles = Array.from({length:85},()=>({
+    x: Math.random()*canvas.width,
+    y: Math.random()*canvas.height,
+    vx: (Math.random()-0.5)*0.7,
+    vy: (Math.random()-0.5)*0.7,
+    size: Math.random()*2+1
+}));
+
+function animate() {
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.clearRect(0,0,w,h);
+
+    const gradient = ctx.createRadialGradient(
+        w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.7
+    );
+
+    gradient.addColorStop(0,"#172849");
+    gradient.addColorStop(1,"#050810");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,w,h);
+
+    for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+
+        if (p.x<0 || p.x>w) p.vx *= -1;
+        if (p.y<0 || p.y>h) p.vy *= -1;
+
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+        ctx.fillStyle = "#719cff88";
+        ctx.fill();
+    }
+
+    for (let i=0;i<particles.length;i++) {
+        for (let j=i+1;j<particles.length;j++) {
+            const a=particles[i], b=particles[j];
+            const d=Math.hypot(a.x-b.x,a.y-b.y);
+
+            if (d<120) {
+                ctx.beginPath();
+                ctx.moveTo(a.x,a.y);
+                ctx.lineTo(b.x,b.y);
+                ctx.strokeStyle =
+                    `rgba(100,150,255,${(1-d/120)*0.18})`;
+                ctx.stroke();
+            }
+        }
+    }
+
+    requestAnimationFrame(animate);
+}
+
+restart();
+animate();
+</script>
+</body>
+</html>
